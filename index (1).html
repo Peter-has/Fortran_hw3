@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RK4 求解高階常微分方程式</title>
+<meta name="claude:search" content="以四階隆巨-庫塔法（RK4）數值求解二階、三階、四階常微分方程式的完整過程與驗算。頁面列出降階為一階方程組的步驟、第一步的 k1 到 k4 手算、全部格點的數值解與解析解比較表、誤差圖，以及步長減半的收斂階驗證。深藍底色的數值分析講義風格。">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600&family=Noto+Sans+TC:wght@300;400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a2540);--ink:light-dark(#0a2540,#eaf4ff);--mut:light-dark(#4a6178,#a9c3dc);--sky:#8fd3ff;--pink:#ff5c8a;--sea:#0a2540;--line:light-dark(#d6e2ee,#1f3d5c);--card:light-dark(#f3f8fc,#0f3050)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.65 "Hanken Grotesk","Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:72px}
+h1,h2,h3{line-height:1.1;font-weight:300;margin:0 0 .5em}h2{font-size:clamp(28px,4vw,40px)}h3{font-size:21px;font-weight:600}
+.w{max-width:1240px;margin:0 auto;padding:0 20px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right}th{font-weight:600;color:var(--mut)}td:first-child,th:first-child{text-align:left}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}}
+.who{color:var(--sky);font-size:15px;margin:0 0 14px;letter-spacing:.02em}
+@media print{:root{--sky:#1f7fc4;--line:#d6e2ee;--card:#f3f8fc}body{font-size:10.5pt;background:#fff;color:#0a2540}.nav,.btn,#cp{display:none!important}.hero{background:#fff!important;padding:0 0 14px!important}.hero *{color:#0a2540!important}.hero .who{color:#1f7fc4!important;font-size:12pt;font-weight:600}.chips div{background:#f3f8fc!important}.hero .chips b{color:#d6336c!important}section{padding:18px 0!important}pre{white-space:pre-wrap;font-size:9pt!important}.st,svg,table tr,.katex-display{break-inside:avoid}h2,h3{break-after:avoid}details>summary{display:none}}
+</style>
+</head>
+<body>
+<style>
+.hero{background:var(--sea);color:#fff;padding:56px 0 40px}
+.hero h1{font-size:clamp(34px,5.5vw,56px);color:#fff;max-width:20ch}
+.hero p{color:#cfe6fa;max-width:68ch}
+.hero .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:28px}
+.hero .c{border-top:2px solid var(--sky);padding-top:12px}
+.hero .c b{display:block;font-size:34px;font-weight:300;color:var(--sky)}
+.hero .c span{color:#cfe6fa;font-size:14px}
+.nav{background:var(--sea);border-top:1px solid #1f3d5c}
+.nav .w{display:flex;gap:22px;overflow-x:auto;padding-block:12px}.nav a{color:var(--sky);text-decoration:none;flex:none;font-size:15px}
+@media(min-width:900px){.nav{position:sticky;top:0;z-index:5}}
+</style>
+<header class="hero"><div class="w">
+<p class="who">學號 414210566｜座號 40｜陳旻澤</p>
+<h1>RK4 解高階常微分方程式：三題全部通過驗算</h1>
+<p>把二階、三階、四階 ODE 化為一階方程組，用四階隆巨-庫塔法（RK4）以步長 \(h=0.1\) 從 \(t=0\) 積分到 \(t=2\)，再和解析解逐點比對。三題最大誤差都在 \(10^{-5}\) 量級；步長每減半，誤差約縮小 16 倍，正好符合 \(O(h^4)\) 的理論。</p>
+<div class="grid" id="kpi"></div>
+</div></header>
+<nav class="nav"><div class="w"><a href="#method">方法</a><a href="#p2">二階</a><a href="#p3">三階</a><a href="#p4">四階</a><a href="#conv">收斂驗證</a><a href="#code">程式碼</a><a href="#out">執行輸出</a></div></nav>
+
+<style>
+section{padding:48px 0;border-bottom:1px solid var(--line)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px;align-items:start}
+.box{background:var(--card);padding:18px 20px;border-radius:6px}
+.katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0}
+.mut{color:var(--mut);font-size:14px}
+</style>
+<section id="method"><div class="w">
+<h2>方法：先降階，再套 RK4</h2>
+<div class="two">
+<div>
+<p>任何 \(n\) 階 ODE \(y^{(n)}=F(t,y,y',\dots,y^{(n-1)})\) 都可以令</p>
+$$u_1=y,\;u_2=y',\;\dots,\;u_n=y^{(n-1)}$$
+<p>變成一階方程組 \(\mathbf u'=\mathbf f(t,\mathbf u)\)，其中 \(u_i'=u_{i+1}\)（\(i\lt n\)），\(u_n'=F\)。接著對整個向量做 RK4：</p>
+</div>
+<div class="box">
+$$\begin{aligned}
+\mathbf k_1&=\mathbf f(t_n,\mathbf u_n)\\
+\mathbf k_2&=\mathbf f\!\left(t_n+\tfrac h2,\mathbf u_n+\tfrac h2\mathbf k_1\right)\\
+\mathbf k_3&=\mathbf f\!\left(t_n+\tfrac h2,\mathbf u_n+\tfrac h2\mathbf k_2\right)\\
+\mathbf k_4&=\mathbf f(t_n+h,\mathbf u_n+h\mathbf k_3)\\
+\mathbf u_{n+1}&=\mathbf u_n+\tfrac h6(\mathbf k_1+2\mathbf k_2+2\mathbf k_3+\mathbf k_4)
+\end{aligned}$$
+<p class="mut">三題皆取 \(h=0.1\)，區間 \([0,2]\)，共 20 步。驗算方式：(1) 與解析解逐點比較；(2) 步長減半看誤差比是否 ≈ \(2^4=16\)。</p>
+</div>
+</div>
+</div></section>
+
+<style>
+.prob .chart{width:100%;height:280px;display:block}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--mut)}.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px}
+details{margin-top:14px}summary{cursor:pointer;color:var(--mut);padding:8px 0;min-height:44px}
+.ok{color:#14a36b;font-weight:600}
+</style>
+<div id="probs"></div>
+
+<style>.bars div{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:14px}.bars s{text-decoration:none;display:block;height:14px;background:var(--pink);border-radius:2px}</style>
+<section id="conv"><div class="w">
+<h2>收斂階驗證：誤差比 ≈ 16</h2>
+<p>在 \(t=2\) 處，以 \(h=0.2,0.1,0.05,0.025\) 分別重算，取 \(|y_h(2)-y(2)|\)。若方法為四階，相鄰兩個誤差的比值應趨近 \(2^4=16\)，估計階數 \(p=\log_2(\text{比值})\) 應趨近 4。</p>
+<div class="scroll"><table id="convt"></table></div>
+<p class="mut">四階題在 \(h=0.2\) 時比值只有 12.4，因為 \(\cos 2t\) 振盪較快、步長還不夠小；步長縮小後比值升到 14.5、15.3，逐漸逼近 16，這正是「漸近區間」的典型行為。</p>
+</div></section>
+
+<section id="code"><div class="w">
+<h2>程式碼（Fortran）</h2>
+<p>以下 Fortran 程式就是本頁所有數字的來源。編譯執行：<code>gfortran rk4_full.f90 -o rk4_full</code>，再執行 <code>rk4_full</code>。</p>
+<button id="cp" style="min-height:44px;padding:0 16px;font:inherit;background:var(--sky);color:#0a2540;border:0;border-radius:4px;cursor:pointer">複製程式碼</button>
+<pre class="box" id="src" style="margin-top:12px;font-size:14px;line-height:1.5">! =============================================================
+!  rk4_full.f90
+!  Runge-Kutta 4th order (RK4) for 2nd, 3rd, 4th order ODEs,
+!  with verification against exact solutions.
+!  Student ID 414210566  Seat 40  Chen Min-Tse (陳旻澤)
+!  Compile: gfortran rk4_full.f90 -o rk4_full
+! =============================================================
+module ode_mod
+  implicit none
+  integer, parameter :: dp = kind(1.0d0)
+contains
+
+  ! right-hand side u&#x27; = f(t,u) after reducing to a 1st-order system
+  subroutine deriv(p, t, u, du)
+    integer,  intent(in)  :: p
+    real(dp), intent(in)  :: t, u(:)
+    real(dp), intent(out) :: du(:)
+    select case (p)
+    case (1)   ! y&#x27;&#x27; + 2y&#x27; + 5y = 0
+      du(1) = u(2)
+      du(2) = -5.0_dp*u(1) - 2.0_dp*u(2)
+    case (2)   ! y&#x27;&#x27;&#x27; + 6y&#x27;&#x27; + 11y&#x27; + 6y = 0
+      du(1) = u(2)
+      du(2) = u(3)
+      du(3) = -6.0_dp*u(1) - 11.0_dp*u(2) - 6.0_dp*u(3)
+    case (3)   ! y&#x27;&#x27;&#x27;&#x27; + 5y&#x27;&#x27; + 4y = 0
+      du(1) = u(2)
+      du(2) = u(3)
+      du(3) = u(4)
+      du(4) = -4.0_dp*u(1) - 5.0_dp*u(3)
+    end select
+    if (t &lt; -1.0_dp) du = 0.0_dp      ! (t is not used explicitly)
+  end subroutine deriv
+
+  real(dp) function exact(p, t)
+    integer,  intent(in) :: p
+    real(dp), intent(in) :: t
+    select case (p)
+    case (1); exact = exp(-t)*(cos(2*t) + 0.5_dp*sin(2*t))
+    case (2); exact = exp(-t) - 2*exp(-2*t) + exp(-3*t)
+    case (3); exact = cos(t) + cos(2*t)
+    case default; exact = 0.0_dp
+    end select
+  end function exact
+
+  ! one RK4 step; if show = .true. print k1..k4
+  subroutine rk4_step(p, t, u, h, show)
+    integer,  intent(in)    :: p
+    real(dp), intent(in)    :: t, h
+    real(dp), intent(inout) :: u(:)
+    logical,  intent(in)    :: show
+    real(dp), dimension(size(u)) :: k1, k2, k3, k4
+    call deriv(p, t,       u,          k1)
+    call deriv(p, t+h/2,   u + h/2*k1, k2)
+    call deriv(p, t+h/2,   u + h/2*k2, k3)
+    call deriv(p, t+h,     u + h*k3,   k4)
+    if (show) then
+      write(*,&#x27;(a)&#x27;) &#x27;  First step (t = 0 -&gt; 0.1):&#x27;
+      write(*,&#x27;(a,4f12.6)&#x27;) &#x27;    k1 =&#x27;, k1
+      write(*,&#x27;(a,4f12.6)&#x27;) &#x27;    k2 =&#x27;, k2
+      write(*,&#x27;(a,4f12.6)&#x27;) &#x27;    k3 =&#x27;, k3
+      write(*,&#x27;(a,4f12.6)&#x27;) &#x27;    k4 =&#x27;, k4
+    end if
+    u = u + h/6.0_dp*(k1 + 2*k2 + 2*k3 + k4)
+    if (show) write(*,&#x27;(a,4f12.6)&#x27;) &#x27;    u1 =&#x27;, u
+  end subroutine rk4_step
+
+  ! integrate from 0 to 2 with step h, return y(2)
+  real(dp) function solve_to_2(p, u0, h)
+    integer,  intent(in) :: p
+    real(dp), intent(in) :: u0(:), h
+    real(dp) :: u(size(u0))
+    integer :: i, n
+    u = u0
+    n = nint(2.0_dp/h)
+    do i = 0, n-1
+      call rk4_step(p, i*h, u, h, .false.)
+    end do
+    solve_to_2 = u(1)
+  end function solve_to_2
+end module ode_mod
+
+program main
+  use ode_mod
+  implicit none
+  real(dp), parameter :: h = 0.1_dp
+  integer,  parameter :: nstep = 20
+  character(len=100) :: title(3), sol(3)
+  real(dp) :: u0(4), u(4), t, y, ye, emax, err(4), hh(4)
+  integer :: p, m, i
+
+  title(1) = &quot;Problem 1 (2nd order): y&#x27;&#x27; + 2y&#x27; + 5y = 0, y(0)=1, y&#x27;(0)=0&quot;
+  title(2) = &quot;Problem 2 (3rd order): y&#x27;&#x27;&#x27; + 6y&#x27;&#x27; + 11y&#x27; + 6y = 0, y(0)=0, y&#x27;(0)=0, y&#x27;&#x27;(0)=2&quot;
+  title(3) = &quot;Problem 3 (4th order): y&#x27;&#x27;&#x27;&#x27; + 5y&#x27;&#x27; + 4y = 0, y(0)=2, y&#x27;(0)=0, y&#x27;&#x27;(0)=-5, y&#x27;&#x27;&#x27;(0)=0&quot;
+  sol(1) = &quot;exact: y = exp(-t)(cos 2t + 0.5 sin 2t)&quot;
+  sol(2) = &quot;exact: y = exp(-t) - 2exp(-2t) + exp(-3t)&quot;
+  sol(3) = &quot;exact: y = cos t + cos 2t&quot;
+  hh = [0.2_dp, 0.1_dp, 0.05_dp, 0.025_dp]
+
+  do p = 1, 3
+    select case (p)
+    case (1); m = 2; u0(1:2) = [1.0_dp, 0.0_dp]
+    case (2); m = 3; u0(1:3) = [0.0_dp, 0.0_dp, 2.0_dp]
+    case (3); m = 4; u0(1:4) = [2.0_dp, 0.0_dp, -5.0_dp, 0.0_dp]
+    end select
+
+    write(*,&#x27;(a)&#x27;) repeat(&#x27;=&#x27;, 70)
+    write(*,&#x27;(a)&#x27;) trim(title(p))
+    write(*,&#x27;(2x,a)&#x27;) trim(sol(p))
+    write(*,&#x27;(a)&#x27;) &#x27;  h = 0.1, t from 0 to 2&#x27;
+
+    u(1:m) = u0(1:m)
+    call rk4_step(p, 0.0_dp, u(1:m), h, .true.)
+    u(1:m) = u0(1:m)
+
+    write(*,&#x27;(a)&#x27;) &#x27;      t             RK4           exact      |error|&#x27;
+    emax = 0.0_dp
+    write(*,&#x27;(2x,f5.1,2f16.8,es13.3)&#x27;) 0.0_dp, u(1), exact(p,0.0_dp), 0.0_dp
+    do i = 0, nstep-1
+      t = i*h
+      call rk4_step(p, t, u(1:m), h, .false.)
+      y  = u(1)
+      ye = exact(p, t+h)
+      emax = max(emax, abs(y-ye))
+      write(*,&#x27;(2x,f5.1,2f16.8,es13.3)&#x27;) t+h, y, ye, abs(y-ye)
+    end do
+    write(*,&#x27;(a,es10.3)&#x27;) &#x27;  max error = &#x27;, emax
+
+    write(*,&#x27;(a)&#x27;) &#x27;  Convergence check at t = 2 (ratio should be about 16):&#x27;
+    do i = 1, 4
+      err(i) = abs(solve_to_2(p, u0(1:m), hh(i)) - exact(p, 2.0_dp))
+      if (i == 1) then
+        write(*,&#x27;(4x,a,f6.3,a,es10.3)&#x27;) &#x27;h = &#x27;, hh(i), &#x27;   error = &#x27;, err(i)
+      else
+        write(*,&#x27;(4x,a,f6.3,a,es10.3,a,f7.2,a,f5.2)&#x27;) &#x27;h = &#x27;, hh(i), &amp;
+             &#x27;   error = &#x27;, err(i), &#x27;   ratio = &#x27;, err(i-1)/err(i), &amp;
+             &#x27;   order p = &#x27;, log(err(i-1)/err(i))/log(2.0_dp)
+      end if
+    end do
+  end do
+end program main
+</pre>
+</div></section>
+<section id="out"><div class="w"><h2>完整執行輸出</h2><pre class="box" style="margin-top:12px;font-size:13px;line-height:1.45">======================================================================
+Problem 1 (2nd order): y&#x27;&#x27; + 2y&#x27; + 5y = 0, y(0)=1, y&#x27;(0)=0
+  exact: y = exp(-t)(cos 2t + 0.5 sin 2t)
+  h = 0.1, t from 0 to 2
+  First step (t = 0 -&gt; 0.1):
+    k1 =    0.000000   -5.000000
+    k2 =   -0.250000   -4.500000
+    k3 =   -0.225000   -4.487500
+    k4 =   -0.448750   -3.990000
+    u1 =    0.976688   -0.449417
+      t             RK4           exact      |error|
+    0.0      1.00000000      1.00000000    0.000E+00
+    0.1      0.97668750      0.97668263    4.866E-06
+    0.2      0.91352340      0.91351535    8.057E-06
+    0.3      0.82058186      0.82057238    9.483E-06
+    0.4      0.70745479      0.70744556    9.232E-06
+    0.5      0.58290642      0.58289889    7.528E-06
+    0.6      0.45462778      0.45462310    4.684E-06
+    0.7      0.32908418      0.32908311    1.063E-06
+    0.8      0.21144554      0.21144849    2.958E-06
+    0.9      0.10558795      0.10559497    7.022E-06
+    1.0      0.01415324      0.01416405    1.081E-05
+    1.1     -0.06134653     -0.06133247    1.406E-05
+    1.2     -0.12039251     -0.12037592    1.659E-05
+    1.3     -0.16330244     -0.16328417    1.827E-05
+    1.4     -0.19106468     -0.19104564    1.905E-05
+    1.5     -0.20517206     -0.20515312    1.894E-05
+    1.6     -0.20746301     -0.20744501    1.800E-05
+    1.7     -0.19997603     -0.19995968    1.635E-05
+    1.8     -0.18482137     -0.18480724    1.413E-05
+    1.9     -0.16407281     -0.16406132    1.149E-05
+    2.0     -0.13968068     -0.13967208    8.594E-06
+  max error =  1.905E-05
+  Convergence check at t = 2 (ratio should be about 16):
+    h =  0.200   error =  1.841E-04
+    h =  0.100   error =  8.594E-06   ratio =   21.42   order p =  4.42
+    h =  0.050   error =  4.500E-07   ratio =   19.10   order p =  4.26
+    h =  0.025   error =  2.548E-08   ratio =   17.66   order p =  4.14
+======================================================================
+Problem 2 (3rd order): y&#x27;&#x27;&#x27; + 6y&#x27;&#x27; + 11y&#x27; + 6y = 0, y(0)=0, y&#x27;(0)=0, y&#x27;&#x27;(0)=2
+  exact: y = exp(-t) - 2exp(-2t) + exp(-3t)
+  h = 0.1, t from 0 to 2
+  First step (t = 0 -&gt; 0.1):
+    k1 =    0.000000    2.000000  -12.000000
+    k2 =    0.100000    1.400000   -9.500000
+    k3 =    0.070000    1.525000   -9.950000
+    k4 =    0.152500    1.005000   -7.749500
+    u1 =    0.008208    0.147583    1.022508
+      t             RK4           exact      |error|
+    0.0      0.00000000      0.00000000    0.000E+00
+    0.1      0.00820833      0.00819413    1.420E-05
+    0.2      0.02692256      0.02690230    2.026E-05
+    0.3      0.04978617      0.04976461    2.157E-05
+    0.4      0.07287660      0.07285633    2.027E-05
+    0.5      0.09391965      0.09390194    1.772E-05
+    0.6      0.11173682      0.11172210    1.472E-05
+    0.7      0.12585955      0.12584780    1.174E-05
+    0.8      0.13626292      0.13625388    9.034E-06
+    0.9      0.14318409      0.14317740    6.697E-06
+    1.0      0.14700070      0.14699594    4.761E-06
+    1.1      0.14815114      0.14814793    3.209E-06
+    1.2      0.14708403      0.14708203    2.000E-06
+    1.3      0.14422763      0.14422655    1.084E-06
+    1.4      0.13997283      0.13997242    4.110E-07
+    1.5      0.13466495      0.13466502    6.673E-08
+    1.6      0.12860147      0.12860186    3.909E-07
+    1.7      0.12203313      0.12203373    5.969E-07
+    1.8      0.11516731      0.11516802    7.144E-07
+    1.9      0.10817227      0.10817304    7.669E-07
+    2.0      0.10118198      0.10118276    7.733E-07
+  max error =  2.157E-05
+  Convergence check at t = 2 (ratio should be about 16):
+    h =  0.200   error =  1.275E-05
+    h =  0.100   error =  7.733E-07   ratio =   16.49   order p =  4.04
+    h =  0.050   error =  4.692E-08   ratio =   16.48   order p =  4.04
+    h =  0.025   error =  2.882E-09   ratio =   16.28   order p =  4.02
+======================================================================
+Problem 3 (4th order): y&#x27;&#x27;&#x27;&#x27; + 5y&#x27;&#x27; + 4y = 0, y(0)=2, y&#x27;(0)=0, y&#x27;&#x27;(0)=-5, y&#x27;&#x27;&#x27;(0)=0
+  exact: y = cos t + cos 2t
+  h = 0.1, t from 0 to 2
+  First step (t = 0 -&gt; 0.1):
+    k1 =    0.000000   -5.000000    0.000000   17.000000
+    k2 =   -0.250000   -5.000000    0.850000   17.000000
+    k3 =   -0.250000   -4.957500    0.850000   16.837500
+    k4 =   -0.495750   -4.915000    1.683750   16.675000
+    u1 =    1.975071   -0.497167   -4.915271    1.689167
+      t             RK4           exact      |error|
+    0.0      2.00000000      2.00000000    0.000E+00
+    0.1      1.97507083      1.97507074    9.021E-08
+    0.2      1.90112882      1.90112757    1.252E-06
+    0.3      1.78067552      1.78067210    3.412E-06
+    0.4      1.61777412      1.61776770    6.414E-06
+    0.5      1.41789490      1.41788487    1.003E-05
+    0.6      1.18770735      1.18769337    1.399E-05
+    0.7      0.93482727      0.93480933    1.794E-05
+    0.8      0.66752875      0.66750719    2.156E-05
+    0.9      0.39443236      0.39440787    2.449E-05
+    1.0      0.12418187      0.12415547    2.640E-05
+    1.1     -0.13487798     -0.13490500    2.702E-05
+    1.2     -0.37500984     -0.37503596    2.612E-05
+    1.3     -0.58936637     -0.58938992    2.356E-05
+    1.4     -0.77223591     -0.77225520    1.929E-05
+    1.5     -0.91924193     -0.91925529    1.337E-05
+    1.6     -1.02748836     -1.02749430    5.940E-06
+    1.7     -1.09564542     -1.09564269    2.735E-06
+    1.8     -1.12397283     -1.12396051    1.232E-05
+    1.9     -1.11427966     -1.11425728    2.238E-05
+    2.0     -1.06982289     -1.06979046    3.244E-05
+  max error =  3.244E-05
+  Convergence check at t = 2 (ratio should be about 16):
+    h =  0.200   error =  4.010E-04
+    h =  0.100   error =  3.244E-05   ratio =   12.36   order p =  3.63
+    h =  0.050   error =  2.236E-06   ratio =   14.51   order p =  3.86
+    h =  0.025   error =  1.459E-07   ratio =   15.33   order p =  3.94
+</pre></div></section>
+<footer class="w" style="padding:28px 20px;color:var(--mut);font-size:14px">題目為自行設計；解析解均由特徵方程求得並代回初始條件檢查。數值以 Fortran（gfortran）計算。</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+{
+const D={"p2":{"t":[0.0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0,1.1,1.2,1.3,1.4,1.5,1.6,1.7,1.8,1.9,2.0],"y":[1.0,0.9766875,0.9135234046,0.8205818609,0.7074547897,0.5829064178,0.4546277837,0.329084175,0.2114455362,0.1055879497,0.01415323874,-0.06134653127,-0.120392509,-0.1633024403,-0.1910646849,-0.2051720555,-0.2074630097,-0.1999760292,-0.1848213677,-0.1640728069,-0.1396806789],"ex":[1.0,0.976682634,0.9135153476,0.8205723779,0.7074455574,0.5828988898,0.4546230999,0.3290831121,0.2114484947,0.1055949716,0.01416404895,-0.06133246761,-0.1203759189,-0.1632841718,-0.1910456382,-0.2051531193,-0.2074450073,-0.1999596754,-0.1848072379,-0.1640613185,-0.1396720846],"err":[0.0,4.866043025e-06,8.057019588e-06,9.482968484e-06,9.232272807e-06,7.527956099e-06,4.683778905e-06,1.062949703e-06,2.958451904e-06,7.021938793e-06,1.081020808e-05,1.406366424e-05,1.659014218e-05,1.826845945e-05,1.904668296e-05,1.893615139e-05,1.80023614e-05,1.635381528e-05,1.412985569e-05,1.148839455e-05,8.594293441e-06],"k1":[[0.0,-5.0],[-0.25,-4.5],[-0.225,-4.4875],[-0.44875,-3.99]],"y1":[0.9766875,-0.44941666666666674],"conv":[[0.2,0.00018411583012264976],[0.1,8.594293440966627e-06],[0.05,4.500192129497371e-07],[0.025,2.547847727241148e-08]]},"p3":{"t":[0.0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0,1.1,1.2,1.3,1.4,1.5,1.6,1.7,1.8,1.9,2.0],"y":[0.0,0.008208333333,0.02692256059,0.04978617491,0.07287659872,0.09391965393,0.1117368205,0.1258595484,0.1362629151,0.1431840928,0.1470007042,0.1481511434,0.1470840277,0.1442276322,0.1399728265,0.1346649532,0.1286014662,0.1220331338,0.1151673099,0.1081722741,0.1011819843],"ex":[0.0,0.008194132562,0.0269022971,0.04976460823,0.07285632971,0.09390193752,0.1117221005,0.1258478042,0.1362538814,0.143177396,0.1469959431,0.1481479344,0.1470820278,0.1442265481,0.1399724155,0.13466502,0.1286018571,0.1220337307,0.1151680243,0.108173041,0.1011827576],"err":[0.0,1.420077162e-05,2.026348955e-05,2.156667414e-05,2.026900246e-05,1.771640963e-05,1.471998137e-05,1.174425614e-05,9.033706803e-06,6.696800327e-06,4.761135432e-06,3.209011983e-06,1.999881468e-06,1.084099787e-06,4.109930624e-07,6.672952618e-08,3.908547529e-07,5.969359103e-07,7.143681075e-07,7.668929389e-07,7.732984245e-07],"k1":[[0.0,2.0,-12.0],[0.1,1.4,-9.499999999999998],[0.06999999999999999,1.5250000000000001,-9.950000000000001],[0.15250000000000002,1.005,-7.749499999999999]],"y1":[0.008208333333333333,0.14758333333333334,1.0225083333333336],"conv":[[0.2,1.2748564056419553e-05],[0.1,7.73298424544544e-07],[0.05,4.691701306624996e-08],[0.025,2.882156541206271e-09]]},"p4":{"t":[0.0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0,1.1,1.2,1.3,1.4,1.5,1.6,1.7,1.8,1.9,2.0],"y":[2.0,1.975070833,1.901128824,1.780675516,1.617774117,1.417894901,1.187707355,0.9348272742,0.6675287486,0.3944323637,0.1241818733,-0.1348779756,-0.3750098423,-0.5893663661,-0.7722359067,-0.9192419278,-1.027488358,-1.095645422,-1.123972826,-1.114279655,-1.069822895],"ex":[2.0,1.975070743,1.901127572,1.780672104,1.617767703,1.417884868,1.187693369,0.9348093302,0.667507187,0.3944078736,0.1241554693,-0.1349049958,-0.3750359611,-0.5893899247,-0.7722551978,-0.9192552949,-1.027494298,-1.095642687,-1.123960511,-1.114257279,-1.069790457],"err":[0.0,9.021406577e-08,1.252062123e-06,3.411540099e-06,6.414114979e-06,1.003362822e-05,1.398557445e-05,1.794405545e-05,2.156150929e-05,2.449015831e-05,2.640401737e-05,2.702025905e-05,2.611874904e-05,2.355864236e-05,1.929106533e-05,1.336709473e-05,5.940473926e-06,2.735233126e-06,1.231506892e-05,2.237642289e-05,3.243753926e-05],"k1":[[0.0,-5.0,0.0,17.0],[-0.25,-5.0,0.8500000000000001,17.0],[-0.25,-4.9575,0.8500000000000001,16.8375],[-0.49574999999999997,-4.915,1.6837499999999999,16.674999999999997]],"y1":[1.9750708333333333,-0.49716666666666665,-4.9152708333333335,1.6891666666666665],"conv":[[0.2,0.0004009887660842981],[0.1,3.2437539263519e-05],[0.05,2.235886739310189e-06],[0.025,1.458791814012983e-07]]}};
+const P=[
+ {id:'p2',ord:'二階',title:'阻尼振盪：衰減且來回擺動',
+  eq:"y''+2y'+5y=0,\\quad y(0)=1,\\;y'(0)=0",
+  sys:"\\begin{cases}u_1'=u_2\\\\u_2'=-5u_1-2u_2\\end{cases},\\quad \\mathbf u_0=(1,\\,0)",
+  exact:"r^2+2r+5=0\\Rightarrow r=-1\\pm 2i,\\quad y(t)=e^{-t}\\left(\\cos 2t+\\tfrac12\\sin 2t\\right)",
+  check:"y(0)=1,\\;y'(0)=-1+\\tfrac12\\cdot 2=0\\;✓",
+  vars:['u_1','u_2']},
+ {id:'p3',ord:'三階',title:'過阻尼：先升後降回到零',
+  eq:"y'''+6y''+11y'+6y=0,\\quad y(0)=0,\\;y'(0)=0,\\;y''(0)=2",
+  sys:"\\begin{cases}u_1'=u_2\\\\u_2'=u_3\\\\u_3'=-6u_1-11u_2-6u_3\\end{cases},\\quad \\mathbf u_0=(0,\\,0,\\,2)",
+  exact:"r^3+6r^2+11r+6=(r+1)(r+2)(r+3)=0,\\quad y(t)=e^{-t}-2e^{-2t}+e^{-3t}",
+  check:"y(0)=1-2+1=0,\\;y'(0)=-1+4-3=0,\\;y''(0)=1-8+9=2\\;✓",
+  vars:['u_1','u_2','u_3']},
+ {id:'p4',ord:'四階',title:'雙頻振動：兩個餘弦疊加',
+  eq:"y''''+5y''+4y=0,\\quad y(0)=2,\\;y'(0)=0,\\;y''(0)=-5,\\;y'''(0)=0",
+  sys:"\\begin{cases}u_1'=u_2\\\\u_2'=u_3\\\\u_3'=u_4\\\\u_4'=-4u_1-5u_3\\end{cases},\\quad \\mathbf u_0=(2,\\,0,\\,-5,\\,0)",
+  exact:"r^4+5r^2+4=(r^2+1)(r^2+4)=0\\Rightarrow r=\\pm i,\\pm 2i,\\quad y(t)=\\cos t+\\cos 2t",
+  check:"y(0)=2,\\;y'(0)=0,\\;y''(0)=-1-4=-5,\\;y'''(0)=0\\;✓",
+  vars:['u_1','u_2','u_3','u_4']}
+];
+const f=(x,d=8)=>{const s=(+x).toFixed(d).replace(/0+$/,'').replace(/\.$/,'');return s==='-0'?'0':s};
+const sci=x=>{if(x===0)return '0';const e=Math.floor(Math.log10(Math.abs(x)));const m=x/10**e;return m.toFixed(2)+'×10<sup>'+e+'</sup>'};
+const vec=a=>'('+a.map(v=>f(v,6)).join(',\\;')+')';
+document.getElementById('kpi').innerHTML=P.map(p=>{const d=D[p.id];return `<div class="c"><span>${p.ord} · t∈[0,2] 最大誤差</span><b>${sci(Math.max(...d.err))}</b><span>t=2 時 RK4 ${f(d.y[20],6)}，解析 ${f(d.ex[20],6)}</span></div>`}).join('');
+document.getElementById('probs').innerHTML=P.map((p,j)=>{const d=D[p.id],K=d.k1,n=p.vars.length;
+ const krows=['k_1','k_2','k_3','k_4'].map((k,i)=>`\\mathbf ${k}&=${vec(K[i])}`).join('\\\\');
+ const rows=d.t.map((t,i)=>`<tr><td>${f(t,1)}</td><td>${f(d.y[i],8)}</td><td>${f(d.ex[i],8)}</td><td>${sci(d.err[i])}</td></tr>`).join('');
+ return `<section id="${p.id}" class="prob"><div class="w">
+ <h2>第 ${j+1} 題（${p.ord}）：${p.title}</h2>
+ <div class="two"><div>
+ <h3>題目</h3>$$${p.eq}$$
+ <h3>降階為一階方程組</h3>$$${p.sys}$$
+ <h3>解析解（驗算用）</h3>$$${p.exact}$$<p class="mut">代回初始條件：\\(${p.check}\\)</p>
+ </div><div class="box">
+ <h3>第一步手算（\\(t_0=0\\to t_1=0.1\\)）</h3>
+ $$\\begin{aligned}${krows}\\end{aligned}$$
+ $$\\mathbf u_1=\\mathbf u_0+\\tfrac{0.1}{6}(\\mathbf k_1+2\\mathbf k_2+2\\mathbf k_3+\\mathbf k_4)=${vec(d.y1)}$$
+ <p>數值解 \\(y_1=${f(d.y1[0],8)}\\)，解析解 \\(y(0.1)=${f(d.ex[1],8)}\\)，誤差 ${sci(d.err[1])}。<span class="ok">一致 ✓</span></p>
+ </div></div>
+ <h3 style="margin-top:28px">數值解與解析解</h3>
+ <div class="legend"><span><i style="background:var(--sky)"></i>解析解 y(t)</span><span><i style="background:var(--pink);height:8px;width:8px;border-radius:50%"></i>RK4 格點</span><span><i style="background:var(--mut)"></i>誤差（右軸，×10⁻⁵）</span></div>
+ <svg class="chart" data-p="${p.id}" role="img" aria-label="${p.ord}題 RK4 與解析解比較圖"></svg>
+ <details><summary>展開全部 21 個格點的比較表</summary><div class="scroll"><table><thead><tr><th>t</th><th>RK4 數值解</th><th>解析解</th><th>絕對誤差</th></tr></thead><tbody>${rows}</tbody></table></div></details>
+ </div></section>`}).join('');
+document.getElementById('convt').innerHTML='<thead><tr><th>h</th>'+P.map(p=>`<th>${p.ord} 誤差</th><th>比值</th><th>p</th>`).join('')+'</tr></thead><tbody>'+
+ [0,1,2,3].map(i=>'<tr><td>'+D.p2.conv[i][0]+'</td>'+P.map(p=>{const c=D[p.id].conv;const r=i?c[i-1][1]/c[i][1]:null;return `<td>${sci(c[i][1])}</td><td>${r?r.toFixed(2):'—'}</td><td>${r?Math.log2(r).toFixed(2):'—'}</td>`}).join('')+'</tr>').join('')+'</tbody>';
+const NS='http://www.w3.org/2000/svg';
+const ex={p2:t=>Math.exp(-t)*(Math.cos(2*t)+.5*Math.sin(2*t)),p3:t=>Math.exp(-t)-2*Math.exp(-2*t)+Math.exp(-3*t),p4:t=>Math.cos(t)+Math.cos(2*t)};
+function draw(){document.querySelectorAll('svg.chart').forEach(s=>{const id=s.dataset.p,d=D[id],W=s.clientWidth,H=s.clientHeight,L=48,R=56,T=12,B=30;
+ const xs=[...Array(201)].map((_,i)=>i/100),ys=xs.map(ex[id]);let lo=Math.min(...ys),hi=Math.max(...ys);const pad=(hi-lo)*.08;lo-=pad;hi+=pad;
+ const em=Math.max(...d.err)*1.15;const X=t=>L+(W-L-R)*t/2,Y=v=>T+(H-T-B)*(hi-v)/(hi-lo),E=v=>T+(H-T-B)*(1-v/em);
+ let g='';for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4;g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="var(--mut)">${v.toFixed(2)}</text><text x="${W-R+6}" y="${E(em*k/4)+4}" font-size="12" fill="var(--mut)">${(em*k/4*1e5).toFixed(1)}</text>`}
+ for(let t=0;t<=2;t+=.5)g+=`<text x="${X(t)}" y="${H-8}" text-anchor="middle" font-size="12" fill="var(--mut)">t=${t}</text>`;
+ g+=`<polyline fill="none" stroke="var(--mut)" stroke-width="1.5" stroke-dasharray="4 3" points="${d.t.map((t,i)=>X(t)+','+E(d.err[i])).join(' ')}"/>`;
+ g+=`<polyline fill="none" stroke="var(--sky)" stroke-width="3" points="${xs.map((t,i)=>X(t)+','+Y(ys[i])).join(' ')}"/>`;
+ g+=d.t.map((t,i)=>`<circle cx="${X(t)}" cy="${Y(d.y[i])}" r="3.5" fill="var(--pink)"/>`).join('');
+ s.setAttribute('viewBox',`0 0 ${W} ${H}`);s.innerHTML=g;})}
+const ro=new ResizeObserver(draw);document.querySelectorAll('svg.chart').forEach(s=>ro.observe(s));
+const rk=()=>window.renderMathInElement&&renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false});
+if(window.renderMathInElement)rk();else addEventListener('load',rk);
+document.getElementById('cp').addEventListener('click',async e=>{try{await navigator.clipboard.writeText(document.getElementById('src').textContent);e.target.textContent='已複製 ✓'}catch(_){e.target.textContent='請手動選取複製'}});
+}
+</script>
+</body>
+</html>
